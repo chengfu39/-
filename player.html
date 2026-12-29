@@ -8,7 +8,7 @@ input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;m
 <div id="join"><h2>加入荒島</h2><input id="name" maxlength="8" placeholder="你的名字"><button id="go">加入</button></div>
 <div id="game" hidden><h2 id="me">等主持人連線</h2><p id="stat"></p>
 <select id="act"><option value="food">找能量</option><option value="rest">休息</option><option value="share">分享能量</option><option value="ally">結盟</option><option value="steal">搶劫</option><option value="attack">攻擊（可能殺死對方）</option></select>
-<select id="target"></select><button id="send">送出今天的行動</button><p id="msg"></p><h3>幫派列表</h3><div id="gangs"></div><p><small>同隊的人同一天選一樣的行動會有加成（名字後面是體力）。</small></p>
+<select id="target"></select><button id="send">送出今天的行動</button><p id="msg"></p><button id="leave">離開遊戲</button><h3>幫派列表</h3><div id="gangs"></div><p><small>同隊的人同一天選一樣的行動會有加成（名字後面是體力）。</small></p>
 <h3>我的紀錄</h3><div id="mine" style="font-size:14px;max-height:16em;overflow:auto"></div>
 <h3>全體紀錄</h3><div id="log"></div></div>
 <script>
@@ -17,6 +17,7 @@ let token=sessionStorage.getItem('island'),day=0,opts='';
 const post=(u,d)=>fetch(u,{method:'POST',body:JSON.stringify(d)}).then(r=>r.json());
 $('#go').onclick=async()=>{const r=await post('/api/join',{name:$('#name').value});if(r.error)return alert(r.error);token=r.token;sessionStorage.setItem('island',token);poll()};
 $('#send').onclick=async()=>{await post('/api/act',{token,day,act:$('#act').value,target:$('#target').value});poll()};
+$('#leave').onclick=async()=>{if(!confirm('確定離開？角色會從島上移除'))return;await post('/api/leave',{token});poll()};
 async function poll(){
  if(!token)return;
  const r=await(await fetch('/api/state?token='+token)).json();

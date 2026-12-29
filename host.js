@@ -66,7 +66,9 @@ async function sync(){
   let added=false;
   for(const[token,name]of Object.entries(r.players))if(!G.chars.some(c=>c.token===token)){
    const c=mk();applyTraits(c,G.p.means);c.name=name;c.token=token;G.chars.push(c);lg(G,name+' 加入了這座島','mut');added=true}
-  if(added)renderAll();
+  for(const c of G.chars.filter(c=>c.token&&!r.players[c.token])){
+   G.chars.splice(G.chars.indexOf(c),1);lg(G,c.name+' 離開了這座島','mut');added=true}
+  if(added){applyPacts(G);renderAll()}
   const men=alive(G).filter(c=>c.token),done=men.filter(c=>acts[c.token]&&acts[c.token].day===G.day);
   $('#mpList').textContent=men.length?`已選好 ${done.length}／${men.length}：`+men.map(c=>c.name+(done.includes(c)?'✓':'…')).join(' '):'等玩家加入';
   if($('#mpAuto').checked&&men.length&&done.length===men.length&&!G.over&&!awaiting)step();
