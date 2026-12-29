@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>荒島求生</title>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;max-width:28rem;margin:auto;padding:16px;line-height:1.6}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+#log{font-size:14px;opacity:.8}
+</style>
+<div id="join"><h2>加入荒島</h2><input id="name" maxlength="8" placeholder="你的名字"><button id="go">加入</button></div>
+<div id="game" hidden><h2 id="me">等主持人連線</h2><p id="stat"></p>
+<select id="act"><option value="food">找能量</option><option value="rest">休息</option><option value="share">分享能量</option><option value="ally">結盟</option><option value="steal">搶劫</option><option value="attack">攻擊（可能殺死對方）</option></select>
+<select id="target"></select><button id="send">送出今天的行動</button><p id="msg"></p><div id="log"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+let token=sessionStorage.getItem('island'),day=0,opts='';
+const post=(u,d)=>fetch(u,{method:'POST',body:JSON.stringify(d)}).then(r=>r.json());
+$('#go').onclick=async()=>{const r=await post('/api/join',{name:$('#name').value});if(r.error)return alert(r.error);token=r.token;sessionStorage.setItem('island',token);poll()};
+$('#send').onclick=async()=>{await post('/api/act',{token,day,act:$('#act').value,target:$('#target').value});poll()};
+async function poll(){
+ if(!token)return;
+ const r=await(await fetch('/api/state?token='+token)).json();
+ if(r.gone){token=null;sessionStorage.removeItem('island');$('#join').hidden=false;$('#game').hidden=true;return}
+ $('#join').hidden=true;$('#game').hidden=false;
+ const v=r.view;if(!v)return;day=v.day;const m=v.me;
+ $('#me').textContent=m.name+(m.alive?'':'（已死亡）');
+ $('#stat').textContent=`第 ${day} 天｜體力 ${m.hp}｜能量 ${m.energy}｜${m.gang||'沒有隊伍'}`;
+ const html=v.others.map(x=>`<option value="${x.id}">${x.name}（體力 ${x.hp}${x.gang?'，'+x.gang:''}${x.asked?'，想跟你結盟':''}）</option>`).join('');
+ if(html!==opts){const old=$('#target').value;$('#target').innerHTML=opts=html;if(v.others.some(x=>x.id==old))$('#target').value=old}
+ $('#send').disabled=!m.alive||v.over;
+ $('#msg').textContent=r.act&&r.act.day===day?'已送出，等其他人（還可以改）':'';
+ $('#log').innerText=v.log.join('\n')}
+setInterval(()=>poll().catch(()=>$('#msg').textContent='連線中斷'),1500);
+</script></html>

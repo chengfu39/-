@@ -1,0 +1,480 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>荒島模擬器</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="荒島生存模擬遊戲。調整人數、武力、個性與資源，由 AI 代替每個角色行動，也能隨時接手操作單一角色。可以批次跑上百局、掃描單一變因，並累積每次的統計紀錄。類似沙盒式社會模擬或生存實驗工具。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* layout: settings rail on the left, island stage in the middle of a three-tab workspace; survey-chart palette of sea ink and teal */
+:root{--bg:#e9f0ef;--panel:#f8fbfa;--fg:#10282b;--mut:#587073;--line:#c3d3d1;--tint:#dbeae8;--accent:#0c6b75;--accent-fg:#ffffff;--warn:#c4761b;--bad:#b23a30;--good:#2a7a4a;
+--f-head:"Space Grotesk","Noto Sans TC",system-ui,sans-serif;--f-body:"Inter","Noto Sans TC",system-ui,sans-serif;--f-mono:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c191b;--panel:#13262a;--fg:#dcebe9;--mut:#8aa5a8;--line:#27434a;--tint:#1a3237;--accent:#4cc3cc;--accent-fg:#06262a;--warn:#e0a04e;--bad:#ef7d72;--good:#6cc58d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c191b;--panel:#13262a;--fg:#dcebe9;--mut:#8aa5a8;--line:#27434a;--tint:#1a3237;--accent:#4cc3cc;--accent-fg:#06262a;--warn:#e0a04e;--bad:#ef7d72;--good:#6cc58d;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 var(--f-body);padding-block:18px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-head);margin:0;letter-spacing:.01em}
+h1{font-size:26px}h2{font-size:16px;margin-bottom:10px}h3{font-size:13px;margin:14px 0 6px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.sub{margin:4px 0 0;color:var(--mut)}
+.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end;margin-bottom:16px}
+.tabs{display:flex;gap:4px;background:var(--tint);padding:4px;border-radius:8px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:6px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs button{border:0;background:transparent;padding:6px 14px}
+.tabs button.on{background:var(--panel);color:var(--accent);font-weight:600}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+button.sm{padding:1px 8px;font-size:12px}
+button.danger{color:var(--bad)}
+select,input[type=number],input[type=text]{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+input[type=range]{accent-color:var(--accent);width:100%}
+.tab{display:none}.tab.on{display:block}
+.cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.stage{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.f{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-bottom:8px;font-size:13px}
+.f input{grid-column:1/-1}
+.f output{font-family:var(--f-mono);color:var(--accent)}
+.cv{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.cvAdd{display:grid;gap:6px;margin:8px 0 14px}
+.camp{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.res{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.res b{display:block;font:700 22px var(--f-head);font-variant-numeric:tabular-nums}
+.res span{color:var(--mut);font-size:12px}
+.res .adj{display:flex;gap:4px;margin-top:4px}
+.res.alert b{color:var(--bad)}
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.card.dead{opacity:.55}.card.man{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.card .hd{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.card .hd input{flex:1;font-weight:600}
+.meter{display:grid;grid-template-columns:34px 1fr 30px;gap:6px;align-items:center;font-size:11px;color:var(--mut)}
+.meter i{display:block;height:6px;border-radius:3px;background:var(--tint);overflow:hidden}
+.meter i u{display:block;height:100%;background:var(--accent)}
+.meter.hp i u{background:var(--good)}.meter.th i u{background:var(--warn)}
+.tr{display:grid;grid-template-columns:44px 1fr 28px;gap:6px;align-items:center;font-size:12px}
+.tr input{margin:0}.tr output{font-family:var(--f-mono);text-align:right}
+.note{font-size:12px;color:var(--mut)}
+.pending{border-color:var(--accent)}
+.pg{display:grid;grid-template-columns:90px 1fr 1fr;gap:8px;align-items:center;margin:6px 0}
+@media(max-width:520px){.pg{grid-template-columns:1fr 1fr}.pg b{grid-column:1/-1}}
+.log{max-height:300px;overflow:auto;font-size:13px}
+.log div{padding:2px 0;border-bottom:1px dashed var(--line)}
+.log .bad{color:var(--bad)}.log .warn{color:var(--warn)}.log .good{color:var(--good)}.log .mut{color:var(--mut)}
+.log em{font:normal 11px var(--f-mono);color:var(--mut);margin-right:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel)}
+.kpi b{display:block;font:700 22px var(--f-head);color:var(--accent)}.kpi span{font-size:12px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500}
+.scroll{overflow-x:auto}
+.hist{display:flex;align-items:flex-end;gap:3px;height:90px;margin:6px 0 2px}
+.hist div{flex:1;background:var(--accent);min-height:1px;border-radius:2px 2px 0 0}
+.xl{display:flex;gap:3px;font-size:10px;color:var(--mut)}.xl span{flex:1;text-align:center}
+.hl{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.hl{grid-template-columns:minmax(0,1fr)}}
+.banner{padding:10px 14px;border-radius:8px;background:var(--tint);border-left:4px solid var(--accent);font-weight:600}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+label.b{display:block;font-size:13px;margin-bottom:8px}label.b>*:last-child{margin-top:3px;width:100%}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+textarea{width:100%;height:120px;font:12px var(--f-mono);background:var(--panel);color:var(--fg);border:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+<header class="top">
+ <div><h1>荒島模擬器</h1><p class="sub">調整人數、武力、個性與資源，看一群人在島上會走向哪裡。</p></div>
+ <nav class="tabs"><button class="on" data-tab="sim">模擬</button><button data-tab="batch">批次實驗</button><button data-tab="stats">統計紀錄</button></nav>
+</header>
+
+<section id="tab-sim" class="tab on">
+ <div class="cols">
+  <aside class="panel">
+   <h2>世界設定</h2>
+   <div id="setForm"></div>
+   <p class="note">每次採集依產量機率抽能量。合計不是 100 時，會按比例換算。</p>
+   <h3>人物特質</h3>
+   <p class="note">點亮的因素才會進入模擬，每個人的數值完全隨機；沒點的因素大家都一樣，不造成差異。開新局、同一批人重開或跑批次時生效。</p>
+   <div id="meanForm"></div>
+   <h3>自訂變因</h3>
+   <p class="note">想到新的因素就加進來，選它影響哪個機制。50 是中性，0 到 100 之間滑動。</p>
+   <div id="cvList"></div>
+   <div class="cvAdd">
+    <input id="cvName" type="text" placeholder="變因名稱，例如 瘧疾">
+    <select id="cvEffect"></select>
+    <input id="cvVal" type="range" min="0" max="100" value="50">
+    <button id="cvAddBtn">加入變因</button>
+   </div>
+   <button id="newGame" class="primary" style="width:100%">開新局（換一批人）</button>
+   <button id="replay" style="width:100%;margin-top:6px">同一批人重開</button>
+  </aside>
+  <div class="stage">
+   <div class="bar" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:8px 0">
+    <div id="dayInfo"><b>尚未開始</b></div>
+    <div class="btns">
+     <button id="btnStep" class="primary">下一天</button>
+     <button id="btnAuto" title="也可以按空白鍵">▶ 自動播放</button>
+     <select id="speed" aria-label="播放速度"><option value="1200">慢</option><option value="500" selected>中</option><option value="150">快</option></select>
+    </div>
+   </div>
+   <div id="banner" hidden></div>
+   <div id="camp" class="camp"></div>
+   <div id="pending" class="panel pending" hidden></div>
+   <div>
+    <div class="bar" style="margin-bottom:8px"><h2 style="margin:0">島上的人</h2><button id="addPerson" class="sm">新增一人</button></div>
+    <div id="roster" class="roster"></div>
+   </div>
+   <div class="panel"><h2>事件紀錄</h2><div id="log" class="log"></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="tab-batch" class="tab">
+ <div class="cols">
+  <aside class="panel">
+   <h2>實驗設定</h2>
+   <label class="b">人物來源<select id="bSrc"><option value="random">隨機生成（依世界設定的特質）</option><option value="current">使用目前這局的人物名單</option></select></label>
+   <label class="b">模擬次數<input id="bN" type="number" value="200" min="10" max="3000"></label>
+   <button id="runBatch" class="primary" style="width:100%">跑批次</button>
+   <hr>
+   <h3>變因掃描</h3>
+   <p class="note">逐步改變一個變因，每個數值各跑多局，比較結果。掃描一律用隨機人物。</p>
+   <label class="b">掃描變因<select id="sVar"></select></label>
+   <div class="row3">
+    <label class="b">起<input id="sFrom" type="number" step="any"></label>
+    <label class="b">止<input id="sTo" type="number" step="any"></label>
+    <label class="b">間距<input id="sStep" type="number" step="any"></label>
+   </div>
+   <label class="b">每個數值跑幾局<input id="sN" type="number" value="100" min="10" max="1000"></label>
+   <button id="runSweep" style="width:100%">跑掃描</button>
+   <button id="pauseRun" style="width:100%;margin-top:6px">⏸ 暫停實驗</button>
+   <p id="bProg" class="note"></p>
+  </aside>
+  <div class="stage"><div id="bOut"></div><div id="sOut"></div></div>
+ </div>
+</section>
+
+<section id="tab-stats" class="tab">
+ <div class="panel">
+  <div class="bar" style="margin-bottom:10px"><h2 style="margin:0">歷次結果</h2><div class="btns"><button id="exp">複製 CSV</button><button id="clr" class="danger">清除紀錄</button></div></div>
+  <div id="csvWrap" hidden><p class="note">瀏覽器不讓程式寫入剪貼簿，請手動全選複製：</p><textarea id="csvBox" readonly></textarea></div>
+  <div id="hist" class="scroll"></div>
+ </div>
+</section>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=Math.random;
+const fmt=v=>Math.round(v*10)/10;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const TRAITS=[['str','武力'],['coop','合作'],['aggr','攻擊'],['greed','貪婪'],['courage','勇氣'],['lead','領導'],['will','想領導']];
+const EFFECTS={energyY:'能量產量',use:'每日消耗',dmg:'戰鬥傷害'};
+const ACTS={food:'找能量',rest:'休息',share:'分享能量',steal:'偷竊',attack:'攻擊'};
+const NAMES=['阿明','小華','大雄','美玲','志豪','雅婷','建國','佩珊','家豪','怡君','俊傑','淑芬','文傑','詩涵','冠宇'];
+const FIELDS=[
+ {k:'n',l:'人數',min:2,max:30,step:1,sw:[2,20,2]},
+ {k:'energy',l:'營地初始能量',min:0,max:1000,step:10,sw:[0,600,100]},
+ {k:'use',l:'每日消耗能量',min:1,max:50,step:1,sw:[5,40,5]},
+ {k:'gangs',l:'幫派上限（0＝關閉）',min:0,max:4,step:1,sw:[0,4,1]},
+ ...['0～20','30～50','60～80','300～400'].map((t,i)=>({k:'f_'+(i+1),l:`拿到 ${t} 能量的機率 %`,min:0,max:100,step:1,sw:i<2?[0,100,20]:i<3?[0,50,10]:[0,10,2]})),
+];
+let S={n:6,energy:200,use:10,f_1:70,f_2:25,f_3:4,f_4:1,gangs:3,means:{}};
+let CV=[],uid=1,cvId=1;
+
+function applyTraits(c,on){for(const[k]of TRAITS)c[k]=on[k]?c.base[k]:k==='str'?5:50}/* 沒開的因素：大家一樣 */
+function mk(){const base={};
+ for(const[k]of TRAITS)base[k]=k==='str'?1+Math.floor(rnd()*10):Math.floor(rnd()*101);
+ const id=uid++;return fresh({id,name:NAMES[(id-1)%NAMES.length]+(id>NAMES.length?Math.ceil(id/NAMES.length):''),base,...base})}
+function fresh(c){return{...c,hp:100,energy:100,gang:null,isLead:false,aff:{},hist:[],last:null,alive:true,manual:false,death:null,diedDay:null,kills:0,grudge:{}}}
+function newGame(chars,p,cv){const on={...p.means};chars.forEach(c=>applyTraits(c,on));return{day:0,chars,camp:{e:p.energy},stores:{},p:{...p,means:on},cv:cv.map(v=>({...v})),log:[],today:{},over:false,result:null,
+ st:{conf:0,thefts:0,shares:0,deaths:{能量耗盡:0,被殺:0}}}}
+const mult=(g,e)=>g.cv.filter(v=>v.effect===e).reduce((m,v)=>m*(.5+v.val/100),1);
+const alive=g=>g.chars.filter(c=>c.alive);
+const lg=(g,t,k)=>g.log.push({d:g.day,t,k:k||''});
+
+
+const mates=(g,c)=>c.gang?alive(g).filter(x=>x!==c&&x.gang===c.gang):[];
+const pool=(g,c)=>(c.gang&&g.stores[c.gang])||g.camp;
+const wealth=(g,x)=>x.energy+(x.gang?pool(g,x).e/(mates(g,x).length+1):0);
+const boost=(g,c)=>{const h=c.gang&&alive(g).find(x=>x.gang===c.gang&&x.isLead);return h?h.lead-50:0};
+function regroup(g){
+ const al=alive(g),was=al.map(c=>c.gang+c.isLead).join();
+ const heads=g.p.gangs?shuffle(al).filter(c=>rnd()<(c.isLead?.5+c.will/200:c.will/200)).sort((a,b)=>b.isLead-a.isLead).slice(0,g.p.gangs):[];
+ const names=['赤隊','藍隊','黃隊','綠隊'],nm=new Map();
+ for(const h of heads)if(h.isLead&&h.gang)nm.set(h,h.gang);
+ for(const h of heads)if(!nm.has(h))nm.set(h,names.find(x=>![...nm.values()].includes(x)));
+ const next=al.map(c=>{if(nm.has(c))return nm.get(c);
+  const opts=heads.map(h=>({h,p:clamp(.3+(h.lead-50)/200+(40-['aggr','greed','coop'].reduce((m,k)=>m+Math.abs(c[k]-h[k]),0)/3)/100+(c.aff[h.id]||0)*.1-(c.grudge[h.id]||0)*.2+(c.gang&&c.gang===nm.get(h)?.3:0),.02,.95)})).sort((a,b)=>b.p-a.p);
+  const o=opts.find(o=>rnd()<o.p);return o?nm.get(o.h):null});
+ al.forEach((c,i)=>{c.gang=next.filter(x=>x===next[i]).length>1?next[i]:null;c.isLead=!!c.gang&&nm.has(c)});
+ for(const h of heads)if(!h.isLead)lg(g,`${h.name} 想帶隊，但沒有人跟`,'mut');
+ const live=new Set(al.map(c=>c.gang).filter(Boolean));
+ for(const k in g.stores)if(!live.has(k)){g.camp.e+=g.stores[k].e;delete g.stores[k]}
+ for(const k of live)g.stores[k]=g.stores[k]||{e:0};
+ if(was!==al.map(c=>c.gang+c.isLead).join())lg(g,'勢力變動：'+([...live].map(k=>`${k}（${al.filter(c=>c.gang===k).map(c=>c.name+(c.isLead?'★':'')).join('、')}）`).join('／')||'沒有幫派'),'warn')}
+function aiDecide(g,c){
+ const al=alive(g),n=al.length,o=al.filter(x=>x!==c),cp=g.camp;
+ const need=g.p.use,scarce=cp.e/n+(c.gang?pool(g,c).e/(mates(g,c).length+1):0)<need*2;
+ const pen=a=>(g.today[a]||0)*(6+c.coop*.12),gr=id=>c.grudge[id]||0,sc={},tg={};
+ sc.food=15+(scarce?50:0)+Math.max(0,100-c.energy)*.5+(c.energy<need*5?8:-8)-pen('food')+rnd()*12;
+ sc.rest=(100-c.hp)*.7+rnd()*8;
+ if(o.length){
+  const fr=mates(g,c),foes=o.filter(x=>!fr.includes(x));
+  const needy=(fr.length?fr:o).slice().sort((a,b)=>a.energy-b.energy)[0];
+  sc.share=c.coop*.35+(fr.length?6:0)+(needy.energy<60?18:0)+(c.energy>=60?15:-20)-c.greed*.3+rnd()*10-pen('share');tg.share=needy.id;
+  const rich=foes.filter(x=>wealth(g,x)>50).sort((a,b)=>wealth(g,b)-wealth(g,a))[0];
+  if(rich){sc.steal=c.aggr*.25+c.greed*.35-c.coop*.3+c.courage*.1+(scarce?20:-10)+gr(rich.id)*8+rnd()*12-15;tg.steal=rich.id}
+  if(foes.length){const w=foes.slice().sort((a,b)=>a.hp+a.str*5-gr(a.id)*30-(b.hp+b.str*5-gr(b.id)*30))[0];
+  sc.attack=c.aggr*.5+c.str*2.5-c.coop*.45-28+(scarce?15+(c.gang&&w.gang?8:0):0)+Math.max(...foes.map(x=>gr(x.id)))*12+rnd()*12;tg.attack=w.id}}
+ const calm=boost(g,c)*.25;if('steal' in sc)sc.steal-=calm;if('attack' in sc)sc.attack-=calm;
+ let tot=0;const odds=Object.entries(sc).map(([a,v])=>[a,tot+=Math.exp(v/4)]),x=rnd()*tot,best=odds.find(e=>x<e[1])[0];/* 分數越高機率越大，不是必選 */
+ return{act:best,target:tg[best]}}
+
+function kill(g,c,cause,by){c.alive=false;c.hist.push({d:g.day,t:'死於'+cause,note:''});c.death=cause;c.diedDay=g.day;g.st.deaths[cause]++;
+ if(by){by.kills++;by.energy+=Math.max(0,c.energy)}
+ lg(g,`${c.name} 死於${cause}${by?`（${by.name} 所為）`:''}`,'bad')}
+function hit(g,a,b,f){b.hp-=(8+a.str*2.2)*(.7+rnd()*.6)*(1+a.courage/200)*mult(g,'dmg')*f;b.grudge[a.id]=(b.grudge[a.id]||0)+1;if(b.hp<=0)kill(g,b,'被殺',a)}
+function fight(g,a,b,f){g.st.conf++;const x=Math.min(3,mates(g,a).length),y=Math.min(3,mates(g,b).length);hit(g,a,b,f*(1+.15*x));if(b.alive)hit(g,b,a,f*.6*(1+.25*y))}
+
+const TIERS=[[0,20],[30,50],[60,80],[300,400]];
+function roll(p,r){const w=[1,2,3,4].map(i=>p[r+'_'+i]);let x=rnd()*w.reduce((a,b)=>a+b,0);const i=w.findIndex(v=>(x-=v)<0);if(i<0)return 0;const[a,b]=TIERS[i];return a+Math.floor(rnd()*(b-a+1))}
+function doAct(g,c,d){
+ g.today[d.act]=(g.today[d.act]||0)+1;const P=g.p,nm=c.name;
+ c.last=ACTS[d.act]+(['share','steal','attack'].includes(d.act)?' → '+(g.chars.find(x=>x.id===d.target)?.name||''):'');
+ if(d.act==='food'){
+  const y=Math.round(roll(P,'f')*mult(g,'energyY')*(.8+c.str*.04)*(1+boost(g,c)/250)),keep=rnd()<c.greed/100?.5:.2;c.last+=`（拿到 ${y} 能量）`;if(y>=200)lg(g,`${nm} 大豐收，找到 ${y} 能量`,'good');
+  const rest=y*(1-keep),pub=c.gang?c.coop/100*.6:1;g.camp.e+=rest*pub;if(c.gang)pool(g,c).e+=rest*(1-pub);c.energy+=y*keep;return}
+ if(d.act==='rest'){c.hp=Math.min(100,c.hp+12);return}
+ const t=g.chars.find(x=>x.id===d.target&&x.alive);if(!t||t===c)return;
+ if(d.act==='share'){
+  const x=Math.max(0,Math.min(20,c.energy-20));c.energy-=x;t.energy+=x;t.aff[c.id]=(t.aff[c.id]||0)+1;
+  if(x<=0){t.hp=Math.min(100,t.hp+8);lg(g,`${nm} 能量不夠分，改為照顧 ${t.name}`,'good');return}g.st.shares++;lg(g,`${nm} 分了一些給 ${t.name}`,'good');return}
+ if(d.act==='steal'){
+  const p=clamp(.5+(c.str-t.str)*.04+c.courage/400,.1,.9);
+  if(rnd()<p){let x=Math.max(0,Math.min(30,t.energy));t.energy-=x;if(t.gang){const y=Math.min(30-x,pool(g,t).e);pool(g,t).e-=y;x+=y}c.energy+=x;
+   g.st.thefts++;t.grudge[c.id]=(t.grudge[c.id]||0)+1;lg(g,`${nm} 偷了 ${t.name} 的能量`,'warn')}
+  else{lg(g,`${nm} 偷 ${t.name} 失手，兩人扭打`,'warn');fight(g,c,t,.5)}return}
+ if(d.act==='attack'){lg(g,`${nm} 攻擊 ${t.name}`,'bad');fight(g,c,t,1)}}
+
+function runDay(g,choices){
+ if(g.over)return;g.day++;g.today={};if(g.day%3===0)regroup(g);
+ for(const c of shuffle(alive(g))){if(!c.alive)continue;const d=(c.manual&&choices&&choices[c.id])||aiDecide(g,c),n=g.log.length;doAct(g,c,d);
+  c.hist.push({d:g.day,t:c.last,note:g.log.slice(n).map(l=>l.t).join('；')});
+  const t=['share','steal','attack'].includes(d.act)&&g.chars.find(x=>x.id===d.target);
+  if(t)t.hist.push({d:g.day,t:`被 ${c.name} ${{share:'分享或照顧',steal:'下手偷',attack:'攻擊'}[d.act]}`,note:''})}
+ const sum=Object.entries(g.today).map(([a,n])=>`${ACTS[a].split('／')[0]}×${n}`).join('、');if(sum)lg(g,'行動：'+sum,'mut');
+ const al=alive(g);
+ const need=g.p.use*mult(g,'use');
+ for(const c of shuffle(alive(g))){
+  c.energy-=need;
+  let want=Math.max(0,Math.min(100-c.energy,need*2));/* 先扣固定消耗，再用存糧補回 */
+  for(const st of[c.gang&&pool(g,c),g.camp]){if(!st)continue;const q=Math.min(want,st.e);st.e-=q;want-=q;c.energy+=q}
+  c.energy=Math.max(0,c.energy);
+  if(c.energy<=0)kill(g,c,'能量耗盡');else if(c.energy>=60)c.hp=Math.min(100,c.hp+3)}
+ const left=alive(g);
+ if(!left.length){g.over=true;g.result='全滅';lg(g,'所有人都死了。','bad')}
+}
+
+/* ---- headless simulation and aggregation ---- */
+function simOne(o){
+ const chars=o.chars?o.chars.map(fresh):Array.from({length:o.p.n},()=>mk(o.means));
+ const g=newGame(chars,o.p,o.cv);while(!g.over&&g.day<365)runDay(g,null);if(!g.over)g.result='撐滿365天';return g}
+function newAgg(){const z=()=>({n:0,s:{str:0,coop:0,aggr:0,greed:0,courage:0,lead:0,will:0}});
+ return{runs:0,won:0,surv:0,total:0,days:0,conf:0,thefts:0,shares:0,deaths:{能量耗盡:0,被殺:0},hist:{},sv:z(),dd:z()}}
+function addAgg(a,g){a.runs++;a.on=g.p.means;const al=alive(g).length;if(al)a.won++;a.surv+=al;a.total+=g.chars.length;a.days+=g.day;
+ a.conf+=g.st.conf;a.thefts+=g.st.thefts;a.shares+=g.st.shares;for(const k in g.st.deaths)a.deaths[k]+=g.st.deaths[k];
+ a.hist[al]=(a.hist[al]||0)+1;
+ for(const c of g.chars){const b=c.alive?a.sv:a.dd;b.n++;for(const[k]of TRAITS)b.s[k]+=c[k]}}
+let paused=false;
+function runChunked(total,fn,prog,done){let i=0;(function step(){const t=performance.now();
+ while(!paused&&i<total&&performance.now()-t<30){fn(i);i++}prog(i,total);if(i<total)setTimeout(step,0);else done()})()}
+
+/* ================= UI ================= */
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+let G=null,auto=null,awaiting=false,HIST=[];
+const TR_RANGE=k=>k==='str'?[1,10,1]:[0,100,1];
+
+function buildSettings(){
+ $('#setForm').innerHTML=FIELDS.map(f=>`<label class="f"><span>${f.l}${['n','energy'].includes(f.k)?' <small class="note">開新局生效</small>':''}</span><output id="o_${f.k}">${S[f.k]}</output><input id="s_${f.k}" type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${S[f.k]}"></label>`).join('');
+ FIELDS.forEach(f=>$('#s_'+f.k).oninput=e=>{S[f.k]=+e.target.value;$('#o_'+f.k).textContent=S[f.k];if(G&&['use','gangs'].includes(f.k)||G&&f.k[1]==='_')G.p[f.k]=S[f.k]});
+ const drawTraits=()=>{
+  $('#meanForm').innerHTML=`<div class="btns" style="margin-bottom:8px">${TRAITS.map(([k,l])=>`<button class="sm ${k in S.means?'primary':''}" data-tr="${k}" aria-pressed="${k in S.means}">${l}</button>`).join('')}</div>`;
+  document.querySelectorAll('[data-tr]').forEach(x=>x.onclick=()=>{const k=x.dataset.tr;if(k in S.means)delete S.means[k];else S.means[k]=true;drawTraits()})};
+ drawTraits();
+ $('#cvEffect').innerHTML=Object.entries(EFFECTS).map(([k,v])=>`<option value="${k}">影響：${v}</option>`).join('')}
+function syncCV(){if(G)G.cv=CV.map(v=>({...v}))}
+function renderCV(){
+ $('#cvList').innerHTML=CV.map(v=>`<div class="cv"><b>${esc(v.name)} <span class="note">影響${EFFECTS[v.effect]}</span></b><button class="sm danger" data-del="${v.id}">移除</button><input id="cvr_${v.id}" type="range" min="0" max="100" value="${v.val}" data-cv="${v.id}" style="grid-column:1/-1"></div>`).join('')||'<p class="note">目前沒有自訂變因。</p>';
+ buildSweepVars()}
+$('#cvList').addEventListener('input',e=>{const id=+e.target.dataset.cv;const v=CV.find(x=>x.id===id);if(v){v.val=+e.target.value;syncCV()}});
+$('#cvList').addEventListener('click',e=>{const id=+e.target.dataset.del;if(id){CV=CV.filter(v=>v.id!==id);syncCV();renderCV()}});
+$('#cvAddBtn').onclick=()=>{const n=$('#cvName').value.trim();if(!n)return;CV.push({id:cvId++,name:n,effect:$('#cvEffect').value,val:+$('#cvVal').value});$('#cvName').value='';syncCV();renderCV()};
+
+function startNew(){
+ minds.clear();diaries.clear();uid=1;
+ G=newGame(Array.from({length:S.n},()=>mk(S.means)),S,CV);awaiting=false;stopAuto();$('#btnAuto').textContent='▶ 自動播放';
+ lg(G,'一群人漂流到了這座島。','mut');$('#banner').hidden=true;renderAll()}
+$('#newGame').onclick=startNew;
+$('#replay').onclick=()=>{
+ if(!G)return;stopAuto();awaiting=false;minds.clear();diaries.clear();
+ const chars=G.chars.map(c=>({...fresh(c),manual:c.manual}));
+ G=newGame(chars,{...S,n:chars.length},CV);
+ lg(G,'同一批人重新漂流到這座島。','mut');$('#banner').hidden=true;renderAll()};
+
+function renderAll(){renderCamp();renderRoster();renderLog();renderPending()}
+function renderCamp(){
+ const al=alive(G).length;
+ $('#dayInfo').innerHTML=`<b style="font:700 18px var(--f-head)">第 ${G.day} 天</b> <span class="note">存活 ${al}／${G.chars.length}</span>`;
+ const t=(k,l,adj)=>{const per=al?G.camp[k]/al:0;return`<div class="res ${adj&&per<G.p.use*1.5?'alert':''}"><span>${l}</span><b>${fmt(G.camp[k])}</b>${adj?`<div class="adj"><button class="sm" data-adj="${k}:-50">−50</button><button class="sm" data-adj="${k}:50">+50</button></div>`:''}</div>`};
+ $('#camp').innerHTML=t('e','營地能量',1)+Object.entries(G.stores).map(([k,v])=>`<div class="res"><span>${k}能量</span><b>${fmt(v.e)}</b></div>`).join('');
+ $('#btnStep').disabled=G.over}
+$('#camp').addEventListener('click',e=>{const a=e.target.dataset.adj;if(!a||!G)return;const[k,v]=a.split(':');G.camp[k]=Math.max(0,G.camp[k]+ +v);renderCamp()});
+
+function meter(cls,l,v){return`<div class="meter ${cls}"><span>${l}</span><i><u style="width:${clamp(v,0,100)}%"></u></i><span>${Math.round(clamp(v,0,100))}</span></div>`}
+const minds=new Set(),diaries=new Set();
+const diary=c=>`<div class="note" style="max-height:220px;overflow:auto;background:var(--tint);border-radius:6px;padding:8px;margin-bottom:6px">${c.hist.slice().reverse().map(h=>`<div><b>第 ${h.d} 天</b>　${esc(h.t)}${h.note?`<br>↳ ${esc(h.note)}`:''}</div>`).join('')||'還沒有紀錄'}</div>`;
+function mind(c){
+ const keep=G.today,cnt={},N=200;G.today={};
+ for(let i=0;i<N;i++){const d=aiDecide(G,c),k=d.act+'|'+(['share','steal','attack'].includes(d.act)?d.target:'');cnt[k]=(cnt[k]||0)+1}
+ G.today=keep;
+ const name=id=>G.chars.find(x=>x.id===+id)?.name||'';
+ const list=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>{const[a,t]=k.split('|');return`<div>${ACTS[a]}${t?' → '+esc(name(t)):''}　<b>${Math.round(v/N*100)}%</b></div>`}).join('');
+ const why=[c.energy<60&&'能量偏低',c.hp<60&&'身體虛弱',c.gang&&'屬於'+c.gang,...Object.keys(c.grudge).map(id=>G.chars.find(x=>x.id===+id&&x.alive)).filter(Boolean).map(x=>'記恨 '+x.name)].filter(Boolean).join('、');
+ return`<div class="note" style="background:var(--tint);border-radius:6px;padding:8px;margin:6px 0"><div>接下來想做（估計）</div>${list}<div>狀態：${esc(why||'沒有特別的事')}</div><div>上次行動：${esc(c.last||'還沒行動')}</div></div>`}
+function card(c){
+ const tr=TRAITS.filter(([k])=>G.p.means[k]).map(([k,l])=>{const[a,b]=TR_RANGE(k);return`<div class="tr"><span>${l}</span><input id="t${c.id}_${k}" type="range" data-k="${k}" min="${a}" max="${b}" value="${c[k]}"><output>${c[k]}</output></div>`}).join('');
+ return`<div class="card ${c.alive?'':'dead'} ${c.manual?'man':''}" data-id="${c.id}">
+ <div class="hd">${c.gang?`<small>${c.gang}${c.isLead?'★':''}</small>`:''}<input id="n${c.id}" type="text" data-name value="${esc(c.name)}" aria-label="姓名"><button class="sm ${c.manual?'primary':''}" data-man ${c.alive?'':'disabled'}>${c.manual?'手動':'AI'}</button><button class="sm danger" data-rm aria-label="移除">×</button></div>
+ ${c.alive?meter('hp','體力',c.hp)+`<div class="note">能量 <b style="color:var(--warn);font-size:16px">${fmt(c.energy)}</b></div>`+`<p class="note" style="margin:4px 0 6px">${c.kills?`殺 ${c.kills} 人`:''}</p>`:`<p class="note">第 ${c.diedDay} 天死於${c.death}</p>`}
+ ${c.alive?`<button class="sm" data-mind style="margin-bottom:6px">${minds.has(c.id)?'收起想法':'看想法'}</button>${minds.has(c.id)?mind(c):''}`:''}
+ <button class="sm" data-diary style="margin-bottom:6px">${diaries.has(c.id)?'收起紀錄':'每日紀錄'}</button>${diaries.has(c.id)?diary(c):''}
+ ${tr}</div>`}
+function renderRoster(){$('#roster').innerHTML=G.chars.map(card).join('')}
+$('#roster').addEventListener('input',e=>{
+ const c=G.chars.find(x=>x.id===+e.target.closest('.card')?.dataset.id);if(!c)return;
+ if(e.target.dataset.k){c[e.target.dataset.k]=c.base[e.target.dataset.k]=+e.target.value;e.target.nextElementSibling.textContent=e.target.value}
+ if('name' in e.target.dataset)c.name=e.target.value});
+$('#roster').addEventListener('click',e=>{
+ const cd=e.target.closest('.card');if(!cd)return;const c=G.chars.find(x=>x.id===+cd.dataset.id);if(!c)return;
+ if('man' in e.target.dataset){c.manual=!c.manual;renderRoster();if(awaiting)renderPending()}
+ if('mind' in e.target.dataset){minds.has(c.id)?minds.delete(c.id):minds.add(c.id);renderRoster()}
+ if('diary' in e.target.dataset){diaries.has(c.id)?diaries.delete(c.id):diaries.add(c.id);renderRoster()}
+ if('rm' in e.target.dataset){G.chars=G.chars.filter(x=>x!==c);renderAll()}});
+$('#addPerson').onclick=()=>{const c=mk();applyTraits(c,G.p.means);G.chars.push(c);lg(G,`${c.name} 加入了這群人`,'mut');renderAll()};
+function renderLog(){$('#log').innerHTML=G.log.slice(-150).reverse().map(l=>`<div class="${l.k}"><em>D${l.d}</em>${esc(l.t)}</div>`).join('')}
+
+function renderPending(){
+ const el=$('#pending');if(!awaiting||G.over){awaiting=false;el.hidden=true;return}
+ const men=alive(G).filter(c=>c.manual);if(!men.length){awaiting=false;el.hidden=true;return}
+ el.hidden=false;
+ el.innerHTML=`<h2>輪到你了，替手動角色選今天的行動</h2><p class="note">預設值是 AI 的建議。改完按確認，其他角色由 AI 決定。</p>`+men.map(c=>{
+  const s=aiDecide(G,c),others=alive(G).filter(x=>x!==c);
+  return`<div class="pg"><b>${esc(c.name)}</b><select id="pa${c.id}" data-pa="${c.id}">${Object.entries(ACTS).map(([k,v])=>`<option value="${k}" ${k===s.act?'selected':''}>${v}</option>`).join('')}</select><select id="pt${c.id}">${others.map(x=>`<option value="${x.id}" ${x.id===s.target?'selected':''}>${esc(x.name)}（體力 ${Math.round(x.hp)}）</option>`).join('')}</select></div>`}).join('')+`<button id="confirmDay" class="primary">確認並進入下一天</button>`;
+ men.forEach(c=>syncTarget(c.id));
+ $('#confirmDay').onclick=step}
+function syncTarget(id){const a=$('#pa'+id),t=$('#pt'+id);if(a&&t)t.disabled=!['share','steal','attack'].includes(a.value)}
+$('#pending').addEventListener('change',e=>{if(e.target.dataset.pa)syncTarget(e.target.dataset.pa)});
+
+function step(){
+ if(!G||G.over)return;
+ const men=alive(G).filter(c=>c.manual);
+ if(men.length&&!awaiting){awaiting=true;stopAuto();renderPending();return}
+ let ch=null;
+ if(awaiting){ch={};men.forEach(c=>{const a=$('#pa'+c.id),t=$('#pt'+c.id);if(a)ch[c.id]={act:a.value,target:+t.value}});awaiting=false}
+ runDay(G,ch);renderAll();
+ if(G.over){stopAuto();const b=$('#banner');b.hidden=false;b.className='banner';
+  b.textContent=`全員死亡：撐了 ${G.day} 天。`;
+  pushHist(single(G))}}
+function stopAuto(){if(auto){clearInterval(auto);auto=null;$('#btnAuto').textContent='▶ 繼續'}}
+function toggleAuto(){if(auto){stopAuto();return}if(!G||G.over)return;$('#btnAuto').textContent='⏸ 暫停';auto=setInterval(()=>{if(!awaiting)step()},+$('#speed').value)}
+$('#btnStep').onclick=step;$('#btnAuto').onclick=toggleAuto;
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!e.target.closest('input,select,textarea,button')&&$('#tab-sim').classList.contains('on')){e.preventDefault();toggleAuto()}});
+$('#speed').onchange=()=>{if(auto){stopAuto();toggleAuto()}};
+
+/* ---- history ---- */
+const KEY='island-sim-history-energy';
+function loadHist(){try{HIST=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}}
+function saveHist(){try{localStorage.setItem(KEY,JSON.stringify(HIST.slice(-400)))}catch(e){}}
+function pushHist(e){HIST.push(e);saveHist();renderHist()}
+const cfgStr=(p,cv)=>`因素:${TRAITS.filter(([k])=>p.means[k]).map(t=>t[1]).join('、')||'無'}／人${p.n}／幫${p.gangs}／產量 ${[1,2,3,4].map(i=>p['f_'+i]).join('-')}／初始能量${p.energy}／日耗${p.use}`+(cv.length?'／'+cv.map(v=>v.name+v.val).join('、'):'');
+const nowS=()=>new Date().toLocaleString('zh-TW',{hour12:false});
+function single(g){const d=g.st.deaths;return{t:nowS(),type:'單局',cfg:cfgStr({...g.p,n:g.chars.length},g.cv),res:g.result,surv:alive(g).length,total:g.chars.length,days:g.day,conf:g.st.conf,thefts:g.st.thefts,shares:g.st.shares,de:d.能量耗盡,dk:d.被殺}}
+function aggRow(a,type,cfg){const r=a.runs,d=a.deaths;return{t:nowS(),type,cfg,res:`365天生還率 ${Math.round(a.won/r*100)}%`,surv:fmt(a.surv/r),total:fmt(a.total/r),days:fmt(a.days/r),conf:fmt(a.conf/r),thefts:fmt(a.thefts/r),shares:fmt(a.shares/r),de:fmt(d.能量耗盡/r),dk:fmt(d.被殺/r)}}
+const HCOLS=[['t','時間'],['type','類型'],['cfg','設定'],['res','結果'],['surv','存活'],['total','人數'],['days','天數'],['conf','衝突'],['thefts','偷竊'],['shares','分享'],['de','能量耗盡'],['dk','被殺']];
+function renderHist(){
+ $('#hist').innerHTML=HIST.length?`<table><thead><tr>${HCOLS.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${HIST.slice().reverse().map(r=>`<tr>${HCOLS.map(([k])=>`<td>${esc(r[k]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="note">批次與掃描列的數字是每局平均。</p>`:'<p class="note">還沒有紀錄。跑完一局、一次批次或一次掃描，結果會自動記在這裡。</p>'}
+$('#exp').onclick=()=>{
+ const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+ const csv=[HCOLS.map(c=>q(c[1])).join(',')].concat(HIST.map(r=>HCOLS.map(([k])=>q(r[k])).join(','))).join('\n');
+ const fb=()=>{$('#csvWrap').hidden=false;const b=$('#csvBox');b.value=csv;b.select()};
+ try{navigator.clipboard.writeText(csv).then(()=>{$('#exp').textContent='已複製';setTimeout(()=>$('#exp').textContent='複製 CSV',1500)},fb)}catch(e){fb()}};
+let clrT=null;
+$('#clr').onclick=()=>{if(clrT){clearTimeout(clrT);clrT=null;HIST=[];saveHist();renderHist();$('#clr').textContent='清除紀錄';return}
+ $('#clr').textContent='再按一次確認清除';clrT=setTimeout(()=>{clrT=null;$('#clr').textContent='清除紀錄'},3000)};
+
+/* ---- batch & sweep ---- */
+$('#pauseRun').onclick=()=>{paused=!paused;$('#pauseRun').textContent=paused?'▶ 繼續實驗':'⏸ 暫停實驗'};
+function lock(b){paused=false;$('#pauseRun').textContent='⏸ 暫停實驗';['runBatch','runSweep'].forEach(i=>$('#'+i).disabled=b)}
+function kpi(v,l){return`<div class="kpi"><b>${v}</b><span>${l}</span></div>`}
+function renderAgg(a,title){
+ const r=a.runs,avgN=a.total/r,keys=Object.keys(a.hist).map(Number),mx=Math.max(...keys,Math.round(avgN)),hv=Math.max(...Object.values(a.hist));
+ let bars='',xl='';for(let i=0;i<=mx;i++){bars+=`<div style="height:${(a.hist[i]||0)/hv*100}%" title="${i} 人：${a.hist[i]||0} 局"></div>`;xl+=`<span>${i}</span>`}
+ const tr=TRAITS.filter(([k])=>a.on[k]).map(([k,l])=>{const s=a.sv.n?a.sv.s[k]/a.sv.n:NaN,d=a.dd.n?a.dd.s[k]/a.dd.n:NaN,df=s-d;return`<tr><td>${l}</td><td>${isNaN(s)?'-':fmt(s)}</td><td>${isNaN(d)?'-':fmt(d)}</td><td style="color:var(--${df>0?'good':'bad'})">${isNaN(df)?'-':(df>0?'+':'')+fmt(df)}</td></tr>`}).join('');
+ const dt=Object.entries(a.deaths).map(([k,v])=>`<tr><td>${k}</td><td>${fmt(v/r)}</td></tr>`).join('');
+ return`<div class="panel" style="margin-bottom:14px"><h2>${title}</h2><div class="kpis">${kpi(Math.round(a.won/r*100)+'%','365 天後仍有人生還')}${kpi(fmt(a.surv/r)+' / '+fmt(avgN),'平均存活人數')}${kpi(fmt(a.days/r),'平均結束天數')}${kpi(fmt(a.conf/r),'平均衝突次數')}${kpi(fmt(a.thefts/r),'平均偷竊次數')}${kpi(fmt(a.shares/r),'平均分享次數')}</div>
+ <div class="hl"><div><h3>每局平均死亡人數</h3><table><tbody>${dt}</tbody></table></div><div><h3>存活人數分布</h3><div class="hist">${bars}</div><div class="xl">${xl}</div></div></div>
+ <h3>存活者與死亡者的平均特質</h3><div class="scroll"><table><thead><tr><th>特質</th><th>存活者（${a.sv.n}）</th><th>死亡者（${a.dd.n}）</th><th>差</th></tr></thead><tbody>${tr}</tbody></table></div></div>`}
+$('#runBatch').onclick=()=>{
+ const n=clamp(+$('#bN').value||200,10,3000),cur=$('#bSrc').value==='current'&&G;
+ const o=cur?{p:{...G.p,n:G.chars.length},cv:G.cv,means:S.means,chars:G.chars}:{p:{...S},cv:CV.map(v=>({...v})),means:{...S.means},chars:null};
+ const a=newAgg();lock(true);
+ runChunked(n,()=>addAgg(a,simOne(o)),(i,t)=>$('#bProg').textContent=`批次進度 ${i}／${t}`,()=>{
+  lock(false);$('#bProg').textContent='完成';$('#bOut').innerHTML=renderAgg(a,`批次結果：${n} 局`);pushHist(aggRow(a,`批次×${n}`,cfgStr(o.p,o.cv)))})};
+
+function buildSweepVars(){
+ const cur=$('#sVar').value;
+ $('#sVar').innerHTML=FIELDS.map(f=>`<option value="${f.k}">${f.l}</option>`).join('')+CV.map(v=>`<option value="cv:${v.id}">自訂：${esc(v.name)}</option>`).join('');
+ if(cur&&[...$('#sVar').options].some(o=>o.value===cur))$('#sVar').value=cur;setSweepDefaults()}
+function setSweepDefaults(){
+ const k=$('#sVar').value;let d=[0,100,20];
+ const f=FIELDS.find(x=>x.k===k);if(f)d=f.sw;else if(k==='m:str')d=[2,9,1.5];else if(k.startsWith('m:'))d=[10,90,20];
+ $('#sFrom').value=d[0];$('#sTo').value=d[1];$('#sStep').value=d[2]}
+$('#sVar').onchange=setSweepDefaults;
+function sweepOpts(key,val){
+ const o={p:{...S},cv:CV.map(v=>({...v})),means:{...S.means},chars:null};
+ if(key.startsWith('cv:')){const v=o.cv.find(x=>x.id===+key.slice(3));if(v)v.val=val}
+ else if(key.startsWith('m:'))o.means[key.slice(2)]=val;else o.p[key]=val;return o}
+$('#runSweep').onclick=()=>{
+ const key=$('#sVar').value,a=+$('#sFrom').value,b=+$('#sTo').value,st=+$('#sStep').value,N=clamp(+$('#sN').value||100,10,1000);
+ if(!(st>0)||b<a)return;const vals=[];for(let v=a;v<=b+1e-9&&vals.length<30;v+=st)vals.push(Math.round(v*1000)/1000);
+ const label=$('#sVar').selectedOptions[0].textContent,opts=vals.map(v=>sweepOpts(key,v)),aggs=vals.map(()=>newAgg());
+ lock(true);
+ runChunked(vals.length*N,i=>{const j=Math.floor(i/N);addAgg(aggs[j],simOne(opts[j]))},(i,t)=>$('#bProg').textContent=`掃描進度 ${i}／${t}`,()=>{
+  lock(false);$('#bProg').textContent='完成';$('#sOut').innerHTML=renderSweep(label,vals,aggs,N);
+  vals.forEach((v,j)=>pushHist(aggRow(aggs[j],`掃描 ${label}=${v}`,cfgStr(opts[j].p,opts[j].cv))))})};
+function renderSweep(label,vals,aggs,N){
+ const W=620,H=250,L=40,R=16,T=12,B=30,n=vals.length,x=i=>L+(n>1?i*(W-L-R)/(n-1):(W-L-R)/2),y=v=>T+(1-v)*(H-T-B);
+ const rate=aggs.map(a=>a.won/a.runs),ratio=aggs.map(a=>a.surv/a.total);
+ const line=(arr,c)=>`<polyline fill="none" stroke="var(--${c})" stroke-width="2.5" points="${arr.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`+arr.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" style="fill:var(--${c})"/>`).join('');
+ const grid=[0,.25,.5,.75,1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" style="fill:var(--mut)">${v*100}%</text>`).join('');
+ const xl=vals.map((v,i)=>(n<=12||i%Math.ceil(n/12)===0)?`<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="11" style="fill:var(--mut)">${v}</text>`:'').join('');
+ const rows=vals.map((v,i)=>{const a=aggs[i];return`<tr><td>${v}</td><td>${Math.round(rate[i]*100)}%</td><td>${fmt(a.surv/a.runs)}</td><td>${Math.round(ratio[i]*100)}%</td><td>${fmt(a.days/a.runs)}</td><td>${fmt(a.conf/a.runs)}</td><td>${fmt(a.thefts/a.runs)}</td><td>${fmt(a.deaths.被殺/a.runs)}</td></tr>`}).join('');
+ return`<div class="panel"><h2>掃描結果：${esc(label)}（每點 ${N} 局）</h2>
+ <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="掃描結果折線圖">${grid}${xl}${line(rate,'accent')}${line(ratio,'warn')}</svg>
+ <p class="note"><span style="color:var(--accent)">●</span> 365天生還率　<span style="color:var(--warn)">●</span> 平均存活比例（存活人數／總人數）</p>
+ <div class="scroll"><table><thead><tr><th>${esc(label)}</th><th>365天生還率</th><th>平均存活</th><th>存活比例</th><th>天數</th><th>衝突</th><th>偷竊</th><th>被殺</th></tr></thead><tbody>${rows}</tbody></table></div></div>`}
+
+/* ---- tabs & boot ---- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='tab-'+b.dataset.tab));
+ if(b.dataset.tab==='stats')renderHist()});
+loadHist();buildSettings();renderCV();startNew();renderHist();
+</script>
+
+</body></html>
