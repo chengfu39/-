@@ -48,7 +48,7 @@ const oRun=runDay;runDay=(g,choices)=>{
 
 const box=document.createElement('div');
 box.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99;padding:10px 14px;border-radius:8px;background:#222;color:#fff;font-size:14px;max-width:260px';
-box.innerHTML='<div id="mpList">等玩家加入</div><label><input type="checkbox" id="mpAuto" checked> 全部選完就自動下一天</label>';
+box.innerHTML='<div>版本 v6</div><div id="mpList">等玩家加入</div><label><input type="checkbox" id="mpAuto" checked> 全部選完就自動下一天</label>';
 document.body.appendChild(box);
 
 async function sync(){
@@ -65,8 +65,11 @@ async function sync(){
   const r=await(await fetch('/api/host?key='+KEY,{method:'POST',body:JSON.stringify({views})})).json();
   acts=r.acts;
   let added=false;
+  G.had=G.had||new Set();G.chars.forEach(c=>c.token&&G.had.add(c.token));
+  for(const t of G.had)if(r.players[t]&&!G.chars.some(c=>c.token===t)){
+   kicked.add(t);await fetch('/api/kick?key='+KEY,{method:'POST',body:JSON.stringify({token:t})})}
   for(const[token,name]of Object.entries(r.players))if(!kicked.has(token)&&!G.chars.some(c=>c.token===token)){
-   const c=mk();applyTraits(c,G.p.means);c.name=name;c.token=token;G.chars.push(c);lg(G,name+' 加入了這座島','mut');added=true}
+   const c=mk();applyTraits(c,G.p.means);c.name=name;c.token=token;G.had.add(token);G.chars.push(c);lg(G,name+' 加入了這座島','mut');added=true}
   for(const c of G.chars.filter(c=>c.token&&!r.players[c.token])){
    G.chars.splice(G.chars.indexOf(c),1);lg(G,c.name+' 離開了這座島','mut');added=true}
   if(added){applyPacts(G);renderAll()}
@@ -75,11 +78,5 @@ async function sync(){
   if($('#mpAuto').checked&&men.length&&done.length===men.length&&!G.over&&!awaiting)step();
  }catch(e){$('#mpList').textContent='連不到伺服器'}
  busy=false}
-/* 原本的 × 刪到真人時，一併請出房間（capture：要在原本的刪除之前拿到角色） */
-$('#roster').addEventListener('click',e=>{
- if(!('rm' in e.target.dataset))return;
- const id=+e.target.closest('.card').dataset.id,c=G.chars.find(x=>x.id===id);
- if(c&&c.token){kicked.add(c.token);fetch('/api/kick?key='+KEY,{method:'POST',body:JSON.stringify({token:c.token})})}
-},true);
 setInterval(sync,1000);
 })();
