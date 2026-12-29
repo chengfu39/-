@@ -58,6 +58,8 @@ async function sync(){
   for(const c of G.chars.filter(c=>c.token))views[c.token]={day:G.day,over:G.over,
    me:{id:c.id,name:c.name,hp:Math.round(c.hp),energy:Math.round(c.energy),gang:c.gang,alive:c.alive},
    others:alive(G).filter(x=>x!==c).map(x=>({id:x.id,name:x.name,hp:Math.round(x.hp),gang:x.gang,asked:!!G.asks[x.id+'>'+c.id]})),
+   mine:(c.mine||[]).slice(-40).reverse(),
+   gangs:[...new Set(alive(G).map(x=>x.gang).filter(Boolean))].map(k=>({name:k,members:alive(G).filter(x=>x.gang===k).map(x=>x.name+(x.isLead?'★':'')+(x===c?'（你）':'')+' '+Math.round(x.hp))})),
    log:G.log.slice(-12).reverse().map(l=>`D${l.d} ${l.t}`)};
   const r=await(await fetch('/api/host?key='+KEY,{method:'POST',body:JSON.stringify({views})})).json();
   acts=r.acts;

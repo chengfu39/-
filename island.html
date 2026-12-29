@@ -190,11 +190,13 @@ function applyTraits(c,on){for(const[k]of TRAITS)c[k]=on[k]?c.base[k]:k==='str'?
 function mk(){const base={};
  for(const[k]of TRAITS)base[k]=k==='str'?1+Math.floor(rnd()*10):Math.floor(rnd()*101);
  const id=uid++;return fresh({id,name:NAMES[(id-1)%NAMES.length]+(id>NAMES.length?Math.ceil(id/NAMES.length):''),base,...base})}
-function fresh(c){return{...c,hp:100,energy:100,gang:null,isLead:false,aff:{},hist:[],last:null,alive:true,manual:false,death:null,diedDay:null,kills:0,grudge:{}}}
+function fresh(c){return{...c,hp:100,energy:100,gang:null,isLead:false,aff:{},hist:[],last:null,alive:true,manual:false,mine:[],buff:1,death:null,diedDay:null,kills:0,grudge:{}}}
 function newGame(chars,p,cv){const on={...p.means};chars.forEach(c=>applyTraits(c,on));return{day:0,chars,camp:{e:p.energy},stores:{},p:{...p,means:on},cv:cv.map(v=>({...v})),log:[],today:{},over:false,result:null,
  st:{conf:0,thefts:0,shares:0,deaths:{能量耗盡:0,被殺:0}}}}
 const mult=(g,e)=>g.cv.filter(v=>v.effect===e).reduce((m,v)=>m*(.5+v.val/100),1);
 const alive=g=>g.chars.filter(c=>c.alive);
+const note=(g,c,t)=>(c.mine=c.mine||[]).push(`D${g.day} ${t}`);
+const syncN=(g,c,a)=>Math.min(3,mates(g,c).filter(x=>(g.plan||{})[x.id]?.act===a).length);
 const lg=(g,t,k)=>g.log.push({d:g.day,t,k:k||''});
 
 
@@ -236,34 +238,38 @@ function aiDecide(g,c){
  return{act:best,target:tg[best]}}
 
 function kill(g,c,cause,by){c.alive=false;c.hist.push({d:g.day,t:'死於'+cause,note:''});c.death=cause;c.diedDay=g.day;g.st.deaths[cause]++;
- if(by){by.kills++;by.energy+=Math.max(0,c.energy)}
+ note(g,c,`你死於${cause}`);
+ if(by){note(g,by,`你擊殺了 ${c.name}，搶到 ${fmt(Math.max(0,c.energy))} 能量`);by.kills++;by.energy+=Math.max(0,c.energy)}
  lg(g,`${c.name} 死於${cause}${by?`（${by.name} 所為）`:''}`,'bad')}
-function hit(g,a,b,f){b.hp-=(8+a.str*2.2)*(.7+rnd()*.6)*(1+a.courage/200)*mult(g,'dmg')*f;b.grudge[a.id]=(b.grudge[a.id]||0)+1;if(b.hp<=0)kill(g,b,'被殺',a)}
+function hit(g,a,b,f){const dmg=(8+a.str*2.2)*(.7+rnd()*.6)*(1+a.courage/200)*mult(g,'dmg')*f*(a.buff||1);b.hp-=dmg;note(g,a,`你對 ${b.name} 造成 ${fmt(dmg)} 傷害`);note(g,b,`${a.name} 打掉你 ${fmt(dmg)} 體力`);b.grudge[a.id]=(b.grudge[a.id]||0)+1;if(b.hp<=0)kill(g,b,'被殺',a)}
 function fight(g,a,b,f){g.st.conf++;const x=Math.min(3,mates(g,a).length),y=Math.min(3,mates(g,b).length);hit(g,a,b,f*(1+.15*x));if(b.alive)hit(g,b,a,f*.6*(1+.25*y))}
 
 const TIERS=[[0,20],[30,50],[60,80],[300,400]];
 function roll(p,r){const w=[1,2,3,4].map(i=>p[r+'_'+i]);let x=rnd()*w.reduce((a,b)=>a+b,0);const i=w.findIndex(v=>(x-=v)<0);if(i<0)return 0;const[a,b]=TIERS[i];return a+Math.floor(rnd()*(b-a+1))}
 function doAct(g,c,d){
- g.today[d.act]=(g.today[d.act]||0)+1;const P=g.p,nm=c.name;
+ g.today[d.act]=(g.today[d.act]||0)+1;const P=g.p,nm=c.name,n=syncN(g,c,d.act);
+ if(n&&['food','rest','attack','steal'].includes(d.act))note(g,c,`同步行動：${n} 名隊友一起，${{food:`能量產量 +${n*15}%`,rest:`多回 ${n*4} 體力`,attack:`傷害 +${n*15}%`,steal:`成功率 +${n*8}%`}[d.act]}`);
  c.last=ACTS[d.act]+(['share','steal','attack'].includes(d.act)?' → '+(g.chars.find(x=>x.id===d.target)?.name||''):'');
  if(d.act==='food'){
-  const y=Math.round(roll(P,'f')*mult(g,'energyY')*(.8+c.str*.04)*(1+boost(g,c)/250)),keep=rnd()<c.greed/100?.5:.2;c.last+=`（拿到 ${y} 能量）`;if(y>=200)lg(g,`${nm} 大豐收，找到 ${y} 能量`,'good');
-  const rest=y*(1-keep),pub=c.gang?c.coop/100*.6:1;g.camp.e+=rest*pub;if(c.gang)pool(g,c).e+=rest*(1-pub);c.energy+=y*keep;return}
- if(d.act==='rest'){c.hp=Math.min(100,c.hp+12);return}
+  const y=Math.round(roll(P,'f')*mult(g,'energyY')*(.8+c.str*.04)*(1+boost(g,c)/250)*(1+.15*n)),keep=rnd()<c.greed/100?.5:.2;c.last+=`（拿到 ${y} 能量）`;if(y>=200)lg(g,`${nm} 大豐收，找到 ${y} 能量`,'good');
+  const rest=y*(1-keep),pub=c.gang?c.coop/100*.6:1;note(g,c,`找到 ${y} 能量，自己拿 ${fmt(y*keep)}，其餘 ${fmt(rest)} 存入公糧`);g.camp.e+=rest*pub;if(c.gang)pool(g,c).e+=rest*(1-pub);c.energy+=y*keep;return}
+ if(d.act==='rest'){const h=c.hp;c.hp=Math.min(100,c.hp+12+n*4);note(g,c,`休息，體力 +${fmt(c.hp-h)}`);return}
  const t=g.chars.find(x=>x.id===d.target&&x.alive);if(!t||t===c)return;
  if(d.act==='share'){
   const x=Math.max(0,Math.min(20,c.energy-20));c.energy-=x;t.energy+=x;t.aff[c.id]=(t.aff[c.id]||0)+1;
-  if(x<=0){t.hp=Math.min(100,t.hp+8);lg(g,`${nm} 能量不夠分，改為照顧 ${t.name}`,'good');return}g.st.shares++;lg(g,`${nm} 分了一些給 ${t.name}`,'good');return}
+  if(x<=0){const h=t.hp;t.hp=Math.min(100,t.hp+8);note(g,c,`照顧 ${t.name}，對方體力 +${fmt(t.hp-h)}`);note(g,t,`${nm} 照顧你，體力 +${fmt(t.hp-h)}`);lg(g,`${nm} 能量不夠分，改為照顧 ${t.name}`,'good');return}note(g,c,`分給 ${t.name} ${fmt(x)} 能量`);note(g,t,`${nm} 分給你 ${fmt(x)} 能量`);g.st.shares++;lg(g,`${nm} 分了一些給 ${t.name}`,'good');return}
  if(d.act==='steal'){
-  const p=clamp(.5+(c.str-t.str)*.04+c.courage/400,.1,.9);
-  if(rnd()<p){let x=Math.max(0,Math.min(30,t.energy));t.energy-=x;if(t.gang){const y=Math.min(30-x,pool(g,t).e);pool(g,t).e-=y;x+=y}c.energy+=x;
+  const p=clamp(.5+(c.str-t.str)*.04+c.courage/400+n*.08,.1,.9);
+  if(rnd()<p){let x=Math.max(0,Math.min(30,t.energy));t.energy-=x;if(t.gang){const y=Math.min(30-x,pool(g,t).e);pool(g,t).e-=y;x+=y}c.energy+=x;note(g,c,`從 ${t.name} 搶到 ${fmt(x)} 能量`);note(g,t,`${nm} 搶走你 ${fmt(x)} 能量`);
    g.st.thefts++;t.grudge[c.id]=(t.grudge[c.id]||0)+1;lg(g,`${nm} 偷了 ${t.name} 的能量`,'warn')}
   else{lg(g,`${nm} 偷 ${t.name} 失手，兩人扭打`,'warn');fight(g,c,t,.5)}return}
- if(d.act==='attack'){lg(g,`${nm} 攻擊 ${t.name}`,'bad');fight(g,c,t,1)}}
+ if(d.act==='attack'){lg(g,`${nm} 攻擊 ${t.name}`,'bad');c.buff=1+.15*n;fight(g,c,t,1);c.buff=1}}
 
 function runDay(g,choices){
  if(g.over)return;g.day++;g.today={};if(g.day%3===0)regroup(g);
- for(const c of shuffle(alive(g))){if(!c.alive)continue;const d=(c.manual&&choices&&choices[c.id])||aiDecide(g,c),n=g.log.length;doAct(g,c,d);
+ g.plan={};for(const c of shuffle(alive(g))){const d=(c.manual&&choices&&choices[c.id])||aiDecide(g,c);g.plan[c.id]=d;g.today[d.act]=(g.today[d.act]||0)+1}
+ g.today={};
+ for(const c of shuffle(alive(g))){if(!c.alive)continue;const d=g.plan[c.id],n=g.log.length;doAct(g,c,d);
   c.hist.push({d:g.day,t:c.last,note:g.log.slice(n).map(l=>l.t).join('；')});
   const t=['share','steal','attack'].includes(d.act)&&g.chars.find(x=>x.id===d.target);
   if(t)t.hist.push({d:g.day,t:`被 ${c.name} ${{share:'分享或照顧',steal:'下手偷',attack:'攻擊'}[d.act]}`,note:''})}
@@ -271,11 +277,12 @@ function runDay(g,choices){
  const al=alive(g);
  const need=g.p.use*mult(g,'use');
  for(const c of shuffle(alive(g))){
-  c.energy-=need;
+  const e0=c.energy,h0=c.hp;c.energy-=need;
   let want=Math.max(0,Math.min(100-c.energy,need*2));/* 先扣固定消耗，再用存糧補回 */
   for(const st of[c.gang&&pool(g,c),g.camp]){if(!st)continue;const q=Math.min(want,st.e);st.e-=q;want-=q;c.energy+=q}
   c.energy=Math.max(0,c.energy);
-  if(c.energy<=0)kill(g,c,'能量耗盡');else if(c.energy>=60)c.hp=Math.min(100,c.hp+3)}
+  if(c.energy<=0)kill(g,c,'能量耗盡');else if(c.energy>=60)c.hp=Math.min(100,c.hp+3);
+  if(c.alive)note(g,c,`結算：消耗 ${fmt(need)}、公糧補 ${fmt(c.energy-e0+need)} 能量${c.hp>h0?`，吃飽回 ${fmt(c.hp-h0)} 體力`:''}`)}
  const left=alive(g);
  if(!left.length){g.over=true;g.result='全滅';lg(g,'所有人都死了。','bad')}
 }
