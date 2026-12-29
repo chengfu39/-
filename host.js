@@ -1,6 +1,7 @@
 (()=>{
 const KEY=new URLSearchParams(location.search).get('key');
 let acts={},busy=false;
+const kicked=new Set();
 const NAMES_G=['赤隊','藍隊','黃隊','綠隊','紫隊','橙隊','白隊','黑隊','灰隊','金隊'];
 const pair=(a,b)=>[a,b].sort((x,y)=>x-y).join('-');
 const setup=g=>{g.pacts=g.pacts||new Set();g.asks=g.asks||{}};
@@ -64,7 +65,7 @@ async function sync(){
   const r=await(await fetch('/api/host?key='+KEY,{method:'POST',body:JSON.stringify({views})})).json();
   acts=r.acts;
   let added=false;
-  for(const[token,name]of Object.entries(r.players))if(!G.chars.some(c=>c.token===token)){
+  for(const[token,name]of Object.entries(r.players))if(!kicked.has(token)&&!G.chars.some(c=>c.token===token)){
    const c=mk();applyTraits(c,G.p.means);c.name=name;c.token=token;G.chars.push(c);lg(G,name+' 加入了這座島','mut');added=true}
   for(const c of G.chars.filter(c=>c.token&&!r.players[c.token])){
    G.chars.splice(G.chars.indexOf(c),1);lg(G,c.name+' 離開了這座島','mut');added=true}
@@ -74,5 +75,11 @@ async function sync(){
   if($('#mpAuto').checked&&men.length&&done.length===men.length&&!G.over&&!awaiting)step();
  }catch(e){$('#mpList').textContent='連不到伺服器'}
  busy=false}
+/* 原本的 × 刪到真人時，一併請出房間（capture：要在原本的刪除之前拿到角色） */
+$('#roster').addEventListener('click',e=>{
+ if(!('rm' in e.target.dataset))return;
+ const id=+e.target.closest('.card').dataset.id,c=G.chars.find(x=>x.id===id);
+ if(c&&c.token){kicked.add(c.token);fetch('/api/kick?key='+KEY,{method:'POST',body:JSON.stringify({token:c.token})})}
+},true);
 setInterval(sync,1000);
 })();

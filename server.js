@@ -20,6 +20,7 @@ http.createServer((req,res)=>{
   if(u.pathname==='/api/state'){const t=u.searchParams.get('token');
    if(!players[t])return send({gone:true});seen[t]=Date.now();return send({view:views[t]||null,act:acts[t]||null})}
   if(u.pathname==='/api/leave'){drop(b.token);return send({ok:true})}
+  if(u.pathname==='/api/kick'&&isHost){drop(b.token);return send({ok:true})}
   if(u.pathname==='/api/act'){if(players[b.token])acts[b.token]={act:b.act,target:+b.target,day:+b.day};return send({ok:true})}
   if(u.pathname==='/api/host'&&isHost){for(const t in players)if(Date.now()-seen[t]>90000)drop(t);
    for(const t in b.views)if(players[t])views[t]=b.views[t];return send({players,acts})}
