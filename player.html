@@ -2,36 +2,68 @@
 <title>荒島求生</title>
 <style>
 :root{color-scheme:light dark}body{font-family:system-ui,sans-serif;max-width:28rem;margin:auto;padding:16px;line-height:1.6}
-input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
-#log{font-size:14px;opacity:.8}
+input:not([type=checkbox]),select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+.bar{height:10px;background:#8884;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#2e9d57}.bar i.low{background:#d9483b}
+.log{font-size:14px;max-height:18em;overflow:auto;border:1px solid #8886;border-radius:8px;padding:0 10px}
+#clock{font-size:22px;font-weight:bold}label{display:block}
 </style>
 <div id="join"><h2>加入荒島</h2><input id="name" maxlength="8" placeholder="你的名字"><button id="go">加入</button></div>
-<div id="game" hidden><h2 id="me">等主持人連線</h2><p id="stat"></p>
-<select id="act"><option value="food">找能量</option><option value="rest">休息</option><option value="share">分享能量</option><option value="ally">結盟</option><option value="steal">搶劫</option><option value="attack">攻擊（可能殺死對方）</option></select>
-<select id="target"></select><button id="send">送出今天的行動</button><p id="msg"></p><button id="leave">離開遊戲</button><h3>幫派列表</h3><div id="gangs"></div><p><small>同隊的人同一天選一樣的行動會有加成（名字後面是體力）。</small></p>
-<h3>我的紀錄</h3><div id="mine" style="font-size:14px;max-height:16em;overflow:auto"></div>
-<h3>全體紀錄</h3><div id="log"></div></div>
+<div id="game" hidden>
+<h2 id="me">等主持人連線</h2><div id="hp"></div><p id="stat"></p><div id="clock"></div>
+<h3>今天的行動</h3>
+<select id="act"><option value="food">找能量</option><option value="rest">休息</option><option value="share">分享能量</option><option value="steal">搶劫</option><option value="attack">攻擊（可能殺死對方）</option></select>
+<select id="dest"><option value="me">能量放自己身上</option><option value="camp">能量放進營地</option></select>
+<select id="target"></select>
+<h3>結盟（可多選，不佔行動）</h3><div id="allies"></div>
+<button id="send">送出</button><p id="msg"></p>
+<h3>結盟加成</h3><div id="bonus"></div>
+<h3>島上的人</h3><div id="people"></div>
+<h3>幫派列表</h3><div id="gangs"></div>
+<h3>我的紀錄</h3><div id="mine" class="log"></div>
+<h3>全體紀錄</h3><div id="log" class="log"></div>
+<button id="leave">離開遊戲</button></div>
 <script>
 const $=s=>document.querySelector(s);
-let token=sessionStorage.getItem('island'),day=0,opts='';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const put=(s,h)=>{const e=$(s);if(e._h!==h)e.innerHTML=e._h=h};
+const NAME={food:'找能量',rest:'休息',share:'分享能量',steal:'搶劫',attack:'攻擊'};
+const BONUS={food:n=>`能量產量 +${n*15}%`,rest:n=>`多回 ${n*4} 體力`,attack:n=>`傷害 +${n*15}%`,steal:n=>`成功率 +${n*8}%`};
+let token=sessionStorage.getItem('island'),day=-1,view=null;const picked=new Set();
 const post=(u,d)=>fetch(u,{method:'POST',body:JSON.stringify(d)}).then(r=>r.json());
+const bar=h=>`<div class="bar"><i class="${h<35?'low':''}" style="width:${Math.max(0,Math.min(100,h))}%"></i></div>`;
+function byDay(lines){
+ const d={};for(const l of lines){const i=l.indexOf(' '),k=l.slice(1,i);(d[k]=d[k]||[]).push(esc(l.slice(i+1)))}
+ return Object.keys(d).sort((a,b)=>b-a).map(k=>`<p><b>第 ${k} 天</b><br>${d[k].join('<br>')}</p>`).join('')||'<p>還沒有紀錄</p>'}
+function draw(){
+ const a=$('#act').value;$('#dest').hidden=a!=='food';$('#target').hidden=!['share','steal','attack'].includes(a);
+ if(!view)return;
+ const mates=view.others.filter(x=>x.mate),n=Math.min(3,mates.length),k=Math.min(3,mates.filter(x=>x.choice===a).length);
+ put('#bonus',`<p>同隊同一天選一樣的行動：每多 1 名隊友，找能量產量 +15%、休息多回 4 體力、攻擊傷害 +15%、搶劫成功率 +8%（最多 3 名）。</p>
+ <p>${n?`你有 ${mates.length} 名隊友。${BONUS[a]?`「${NAME[a]}」最多可得：${BONUS[a](n)}<br>目前隊友已選的加成：${k?BONUS[a](k):'無'}`:'這個行動沒有加成。'}<br>`+mates.map(x=>`${esc(x.name)}：${x.choice?NAME[x.choice]:'未送出／AI'}`).join('、'):'你目前沒有隊友。'}</p>`)}
+$('#act').onchange=draw;
+$('#allies').onchange=e=>{const id=+e.target.value;e.target.checked?picked.add(id):picked.delete(id)};
 $('#go').onclick=async()=>{const r=await post('/api/join',{name:$('#name').value});if(r.error)return alert(r.error);token=r.token;sessionStorage.setItem('island',token);poll()};
-$('#send').onclick=async()=>{await post('/api/act',{token,day,act:$('#act').value,target:$('#target').value});poll()};
+$('#send').onclick=async()=>{await post('/api/act',{token,day,act:$('#act').value,target:$('#target').value,dest:$('#dest').value,allies:[...picked]});poll()};
 $('#leave').onclick=async()=>{if(!confirm('確定離開？角色會從島上移除'))return;await post('/api/leave',{token});poll()};
 async function poll(){
  if(!token)return;
  const r=await(await fetch('/api/state?token='+token)).json();
  if(r.gone){token=null;sessionStorage.removeItem('island');$('#join').hidden=false;$('#game').hidden=true;return}
  $('#join').hidden=true;$('#game').hidden=false;
- const v=r.view;if(!v)return;day=v.day;const m=v.me;
+ const v=view=r.view;if(!v)return;const m=v.me;
+ if(day!==v.day){day=v.day;picked.clear();$('#allies')._h=null}
  $('#me').textContent=m.name+(m.alive?'':'（已死亡）');
- $('#stat').textContent=`第 ${day} 天｜體力 ${m.hp}｜能量 ${m.energy}｜${m.gang||'沒有隊伍'}`;
- const html=v.others.map(x=>`<option value="${x.id}">${x.name}（體力 ${x.hp}${x.gang?'，'+x.gang:''}${x.asked?'，想跟你結盟':''}）</option>`).join('');
- if(html!==opts){const old=$('#target').value;$('#target').innerHTML=opts=html;if(v.others.some(x=>x.id==old))$('#target').value=old}
+ put('#hp',bar(m.hp));
+ $('#stat').textContent=`第 ${day} 天｜體力 ${m.hp}｜能量 ${m.energy}｜營地能量 ${v.camp}${v.store===null?'':`｜隊上存糧 ${v.store}`}｜${m.gang||'沒有隊伍'}`;
+ $('#clock').textContent=v.left===null?'':`⏳ 剩 ${v.left} 秒（沒選就休息）`;
+ const opts=v.others.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ const old=$('#target').value;put('#target',opts);if(v.others.some(x=>x.id==old))$('#target').value=old;
+ put('#allies',v.others.filter(x=>!x.ally).map(x=>`<label><input type="checkbox" value="${x.id}" ${picked.has(x.id)?'checked':''}> ${esc(x.name)}${x.asked?'（想跟你結盟）':''}</label>`).join('')||'沒有可以邀請的人');
+ put('#people',v.others.map(x=>`<div>${esc(x.name)} ${x.hp}${x.ally?'｜盟友':x.mate?'｜隊友':''}${bar(x.hp)}</div>`).join(''));
+ put('#gangs',v.gangs.map(g=>`<div>${esc(g.name)}：${g.members.map(esc).join('、')}</div>`).join('')||'目前沒有幫派');
+ put('#mine',byDay(v.mine));put('#log',byDay(r.log||[]));
  $('#send').disabled=!m.alive||v.over;
- $('#msg').textContent=r.act&&r.act.day===day?'已送出，等其他人（還可以改）':'';
- $('#gangs').innerText=(v.gangs||[]).map(g=>g.name+'：'+g.members.join('、')).join('\n')||'目前沒有幫派';
- $('#mine').innerText=(v.mine||[]).join('\n')||'還沒有紀錄';
- $('#log').innerText=v.log.join('\n')}
-setInterval(()=>poll().catch(()=>$('#msg').textContent='連線中斷'),1500);
+ $('#msg').textContent=r.act&&r.act.day===day?`已送出：${NAME[r.act.act]}（還可以改）`:'';
+ draw()}
+setInterval(()=>poll().catch(()=>$('#msg').textContent='連線中斷'),1000);draw();
 </script></html>

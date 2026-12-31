@@ -252,6 +252,7 @@ function doAct(g,c,d){
  c.last=ACTS[d.act]+(['share','steal','attack'].includes(d.act)?' → '+(g.chars.find(x=>x.id===d.target)?.name||''):'');
  if(d.act==='food'){
   const y=Math.round(roll(P,'f')*mult(g,'energyY')*(.8+c.str*.04)*(1+boost(g,c)/250)*(1+.15*n)),keep=rnd()<c.greed/100?.5:.2;c.last+=`（拿到 ${y} 能量）`;if(y>=200)lg(g,`${nm} 大豐收，找到 ${y} 能量`,'good');
+  if(c.dest){if(c.dest==='camp')g.camp.e+=y;else c.energy+=y;note(g,c,`找到 ${y} 能量，全部放進${c.dest==='camp'?'營地':'自己身上'}`);return}
   const rest=y*(1-keep),pub=c.gang?c.coop/100*.6:1;note(g,c,`找到 ${y} 能量，自己拿 ${fmt(y*keep)}，其餘 ${fmt(rest)} 存入公糧`);g.camp.e+=rest*pub;if(c.gang)pool(g,c).e+=rest*(1-pub);c.energy+=y*keep;return}
  if(d.act==='rest'){const h=c.hp;c.hp=Math.min(100,c.hp+12+n*4);note(g,c,`休息，體力 +${fmt(c.hp-h)}`);return}
  const t=g.chars.find(x=>x.id===d.target&&x.alive);if(!t||t===c)return;
