@@ -1,15 +1,20 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>荒島求生</title>
 <style>
-:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;max-width:28rem;margin:auto;padding:16px;line-height:1.6}
+:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;max-width:32rem;margin:auto;padding:16px;line-height:1.6}
 input:not([type=checkbox]),select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
 .bar{height:10px;background:#8884;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#2e9d57}.bar i.low{background:#d9483b}
 .log{font-size:14px;max-height:18em;overflow:auto;border:1px solid #8886;border-radius:8px;padding:0 10px}
 #clock{font-size:22px;font-weight:bold}label{display:block}
+@media(min-width:900px){body{max-width:80rem}
+.cols{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:24px;align-items:start}
+.left{grid-column:1;grid-row:1}.mid{grid-column:2;grid-row:1}.right{grid-column:3;grid-row:1}
+.right .log{max-height:30vh}}
 </style>
 <div id="join"><h2>加入荒島</h2><input id="name" maxlength="8" placeholder="你的名字"><button id="go">加入</button></div>
 <div id="game" hidden>
 <h2 id="me">等主持人連線</h2><div id="hp"></div><p id="stat"></p><div id="clock"></div>
+<div class="cols"><div class="mid">
 <h3>今天的行動</h3>
 <select id="act"><option value="food">找能量</option><option value="rest">休息</option><option value="share">分享能量</option><option value="steal">搶劫</option><option value="attack">攻擊（可能殺死對方）</option></select>
 <select id="dest"><option value="me">能量放自己身上</option><option value="camp">能量放進營地</option></select>
@@ -17,10 +22,13 @@ input:not([type=checkbox]),select,button{font:inherit;width:100%;box-sizing:bord
 <h3>結盟（可多選，不佔行動）</h3><div id="allies"></div>
 <button id="send">送出</button><p id="msg"></p>
 <h3>結盟加成</h3><div id="bonus"></div>
+</div><div class="left">
 <h3>島上的人</h3><div id="people"></div>
 <h3>幫派列表</h3><div id="gangs"></div>
+</div><div class="right">
 <h3>我的紀錄</h3><div id="mine" class="log"></div>
 <h3>全體紀錄</h3><div id="log" class="log"></div>
+</div></div>
 <button id="leave">離開遊戲</button></div>
 <script>
 const $=s=>document.querySelector(s);
